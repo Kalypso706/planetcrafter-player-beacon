@@ -1,0 +1,6 @@
+/BepInEx/
+/dist/
+.vs/
+.vscode/
+*.user
+*.pdb
