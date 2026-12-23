@@ -12,11 +12,12 @@ using UnityEngine.UI;
 namespace PlayerBeacon
 {
     [HarmonyPatch]
-    [BepInPlugin(Guid, "Player Beacon", "1.0.0")]
+    [BepInPlugin(Guid, "Player Beacon", "1.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         const string Guid = "kalypso706.planetcrafter.playerbeacon";
-        const string Channel = Guid + ".v1";
+        const string Channel = Guid + ".v2";
+        const float MapScale = 1f/3f;
         const string Item = "PlayerBeaconModuleK706";
         static Plugin instance;
         static Sprite icon;
@@ -113,13 +114,21 @@ namespace PlayerBeacon
         {
             public ulong owner;
             public Vector3 pos;
+            public float yaw;
             public string name;
         }
         sealed class Pin
         {
             public Signal signal;
             public GameObject marker;
+            public RectTransform pointer;
             public Text caption;
+        }
+
+        static float Facing(PlayerMainController player)
+        {
+            var look=player.GetPlayerLookable();
+            return (look ? look.transform : player.transform).eulerAngles.y;
         }
 
         void Update()
@@ -156,7 +165,7 @@ namespace PlayerBeacon
                     var inventory=p.GetPlayerEquipment().GetInventory();
                     if (inventory==null || !inventory.GetInsideWorldObjects().Any(w => w?.GetGroup()?.GetId()==Item)) continue;
                     string name=string.IsNullOrWhiteSpace(p.playerName) ? "Player " + p.OwnerClientId : p.playerName;
-                    signals.Add(new Signal{ owner=p.OwnerClientId, pos=p.transform.position,
+                    signals.Add(new Signal{ owner=p.OwnerClientId, pos=p.transform.position, yaw=Facing(p),
                         name=name.Substring(0,Math.Min(40,name.Length)).Replace('\n',' ').Replace('\r',' ') });
                 }
                 if (net.ConnectedClientsIds.Count>1) Broadcast(net,loader.GetCurrentPlanetData().GetPlanetHash());
@@ -176,6 +185,7 @@ namespace PlayerBeacon
                 {
                     writer.WriteValueSafe(s.owner);
                     writer.WriteValueSafe(s.pos);
+                    writer.WriteValueSafe(s.yaw);
                     writer.WriteValueSafe(s.name);
                 }
                 foreach (ulong id in net.ConnectedClientsIds)
@@ -198,6 +208,7 @@ namespace PlayerBeacon
                 Signal s=new Signal();
                 reader.ReadValueSafe(out s.owner);
                 reader.ReadValueSafe(out s.pos);
+                reader.ReadValueSafe(out s.yaw);
                 reader.ReadValueSafe(out s.name);
                 signals.Add(s);
             }
@@ -220,9 +231,23 @@ namespace PlayerBeacon
                 if (!pin.marker)
                 {
                     var go=pin.marker=Instantiate(map.mapMarkerGameObject,map.uiContainer.transform);
+                    go.transform.localScale*=MapScale;
                     var marker=go.GetComponent<MapMarker>();
                     marker.SetIcon(icon,Cyan);
                     var image=marker.iconContainer.rectTransform;
+                    // Rotate only the foreground. The map prefab and caption retain their orientation.
+                    marker.iconContainer.enabled=false;
+                    var arrow=new GameObject("Heading",typeof(RectTransform),typeof(Image));
+                    arrow.layer=image.gameObject.layer;
+                    var graphic=arrow.GetComponent<Image>();
+                    graphic.sprite=icon;
+                    graphic.raycastTarget=false;
+                    var pointer=pin.pointer=graphic.rectTransform;
+                    pointer.SetParent(image,false);
+                    pointer.anchorMin=Vector2.zero;
+                    pointer.anchorMax=Vector2.one;
+                    pointer.sizeDelta=Vector2.zero;
+                    pointer.anchoredPosition=Vector2.zero;
                     var title=new GameObject("Player name",typeof(RectTransform),typeof(Text),typeof(Outline));
                     title.layer=image.gameObject.layer;
                     title.transform.SetParent(image,false);
@@ -236,13 +261,31 @@ namespace PlayerBeacon
                     float width=image.rect.width;
                     if (width<=0) width=32;
                     rect.sizeDelta=new Vector2(800,50);
-                    rect.localScale=Vector3.one*(width/100f);
-                    rect.anchoredPosition=Vector2.up*width*.75f;
+                    rect.localScale=Vector3.one*(width/50f);
+                    rect.anchoredPosition=Vector2.up*width;
                     go.SetActive(true);
                 }
                 pin.caption.text=s.name;
-                var pos=s.owner==local.OwnerClientId ? local.transform.position : s.pos;
+            }
+        }
+
+        void LateUpdate()
+        {
+            if (!local) return;
+            foreach (var pin in pins.Values)
+            {
+                if (!pin.pointer || !pin.marker.activeInHierarchy) continue;
+                var s=pin.signal;
+                bool self=s.owner==local.OwnerClientId;
+                var pos=self ? local.transform.position : s.pos;
                 pin.marker.transform.position=new Vector3(pos.x,1500,pos.z);
+                float degrees=self ? Facing(local) : s.yaw;
+                var forward=Quaternion.Euler(0,degrees,0)*Vector3.forward;
+                // Convert world heading into the actual map plane, including the prefab's tilt.
+                var dir=pin.pointer.parent.InverseTransformVector(forward);
+                // The original sprite's tip points down (-Y) at zero rotation.
+                float angle=Mathf.Atan2(dir.x,-dir.y)*Mathf.Rad2Deg;
+                pin.pointer.localRotation=Quaternion.Euler(0,0,angle);
             }
         }
 

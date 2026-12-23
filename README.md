@@ -1,6 +1,10 @@
-# Player Beacon 1.0.0
+# Player Beacon 1.0.1
 
 A standalone suit module for The Planet Crafter on Windows. Built against Steam build 27444506 with BepInEx 5.4.23.6. All assembly references and the three Harmony targets were checked against this installation. In-game and multiplayer testing are still needed.
+
+## Changes in 1.0.1
+
+Map pins are one-third their original width and height. The tip follows facing direction, including when standing still or walking backward. Labels stay steady. The HUD icon and crafting recipe are unchanged. Hosts and guests need the same version because the beacon message now includes heading.
 
 ## Install
 
@@ -16,6 +20,7 @@ Equip it in a free suit slot. Carrying it in your backpack leaves it off. It can
 
 ## Quick test on a spare world
 
+- Face a landmark and open the map. Turn a quarter turn in place and reopen the map. Check that the tip turns with you and the name stays steady.
 - Craft one and confirm the three resources are consumed. Equip it and check your map while moving and zooming.
 - Have a guest without a module face you and check your name and distance, then check your map pin. Swap roles. Equip both modules and check for two pins.
 - Move far apart, toggle the game's beacon visibility, then unequip one module. Only the remaining wearer should appear. Disconnect and rejoin to check cleanup.
